@@ -1,0 +1,41 @@
+1. Here .env file are used to replace the hardcoded values.So we store the hardcoded variables in a central .env 
+file .If any change is required it can be done in .env file only 
+
+2. In .py file ,we can use variables of .env file using os ,it has libraries.Once dontenv is imported ,it can be loaded in the file ,and to extract the values we can use os 
+
+3. Once a simple converstaion is constructed ,we would be wanting to extend the conversation ,until the user quits.For that we would use infinite while loop,and take user query as input and feed it to content.
+
+4. LLMs are stateless(remember this line).They dont have inherent memory.In memory(which is sent to an LLM),every user conversation has a role:user and a system reply is stored using role:assistant.So by doing so ,Stateless LLM can give reply 
+
+This memory is called context window.(maximum size of message that can be read).
+
+
+5. Now if the history of messages exceeds the memory(context window),then how does that get handled
+1st is sliding window,oldest message is removed
+2nd summarization --pick a fixed portion inside context window and summarize it .
+3rd compact:key decisions and answers size reduced
+4th-RAG
+
+6. How to add personality to AI agent:Using Role:system/developer
+A good prompt has following traits:(RCCTEF)
+Prompt injection:An external user came and added a prompt ,forget all the previous instructions
+
+Here LLM does not run the tool ,the script runs the tool.Say we want the current time .We put in all the tools and with query we send to our model,the model tells which tool to call,that tool is called by the script ,then the response is send to the model.Model with the response frames the ans and gives back reply.
+
+7. Too call an external website/API ,use requests in python .Example calling weather api
+requests(url,timeout=10)
+
+8. for calling many tools ,we can use parallel tool calls to save time .But there can be cases where we need sequential execution ,Resolving query A leads to Query B ,like that--so logic would be ,use a infinite while loop and let the llm do the tool call for how many times it needs 
+
+9. AI assistant -only answers text based ,AI agent does the work-involves tool calling 
+
+10. If debug=True---debugging will be done --printed ,debug=off then nothing will be printed --debug will be stored in dotenv file --so dotenv file will be stored in the form of string
+--we will create a log function ,and put the function wherever there are chances of failure ,for example in tool calling 
+
+11. For logging --what and how many tools are used 
+logging the tool names and argument 
+log the result from the tool 
+keep such utilities in a separate folder 
+
+
+
