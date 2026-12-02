@@ -1,8 +1,14 @@
-import json
+#standard library imports
 import os
+
+#third party imports
+import json
 from dotenv import load_dotenv
 from openai import OpenAI
-from tools import FUNCTION_NAME_TO_MAP, TOOLS
+
+#
+from tools import TOOLS,run_tool
+from utilities.utilities import log
 
 # Load environment variables from .env file
 load_dotenv()
@@ -29,13 +35,13 @@ MAX_STEPS = 10  # Maximum number of steps to prevent infinite loops
 
 while True:
     try:
-        user_input = input("User: ")
+        user_input = input("🧑 User: ")
     except (KeyboardInterrupt, EOFError):
-        print("\nExiting the chat...")
+        print("\n👋 Exiting the chat...")
         break
 
     if user_input.lower() in ["exit", "quit", "bye", "goodbye", "stop"]:
-        print("Exiting the chat...")
+        print("👋 Exiting the chat...")
         break
 
     messages.append({"role": "user", "content": user_input})
@@ -57,28 +63,14 @@ while True:
             final_response = msg.content or ""
             messages.append({"role": "assistant", "content": final_response})
             break
+        log(f"⚙️ Step {step + 1}: Model requested tool calls: {[tc.function.name for tc in msg.tool_calls]}")
 
         # 1. Append the assistant message containing the tool calls to history
         messages.append(msg)
 
         # 2. Execute each requested tool call and append the results
         for tool_call in msg.tool_calls:
-            func_name = tool_call.function.name
-            try:
-                func_args = json.loads(tool_call.function.arguments or "{}")
-            except json.JSONDecodeError:
-                func_args = {}
-
-            fn = FUNCTION_NAME_TO_MAP.get(func_name)
-
-            if fn:
-                try:
-                    result = fn(**func_args)
-                except Exception as e:
-                    result = f"Error executing {func_name}: {str(e)}"
-            else:
-                result = f"Error: Function {func_name} not found."
-
+            result=run_tool(tool_call)
             # Append the tool execution result back to messages
             messages.append({
                 "role": "tool",
@@ -86,7 +78,7 @@ while True:
                 "content": str(result),
             })
     else:
-        final_response = "Early exit: Max steps reached without a final answer."
+        final_response = "⚠️ Early exit: Max steps reached without a final answer."
         messages.append({"role": "assistant", "content": final_response})
 
-    print(f"Assistant: {final_response or '[Empty response]'}")
+    print(f"🤖 Assistant: {final_response or '[Empty response]'}")
