@@ -9,6 +9,8 @@ A multi-turn conversational AI agent in Python that decides when to call externa
 - **Provider-agnostic:** BASE_URL, API_KEY and MODEL come from a .env file, so switching between Ollama and a hosted model needs no code change.
 - **Robustness:** a MAX_STEPS guard prevents infinite tool loops. Malformed tool arguments, unknown tool names and tool exceptions are handled without crashing the agent.
 - **Prompt design:** the system prompt restricts tool use to explicit user requests.
+- **Streaming:** replies stream token by token; streamed tool-call fragments are reassembled by index, so parallel calls (e.g. weather for two cities) run in the right order.
+- **Debug logging:** set `DEBUG=True` in `.env` to print each step's tool names, arguments and results.
 
 ## Tools
 
@@ -30,8 +32,6 @@ Edit .env with your own BASE_URL, API_KEY and MODEL. Type exit, quit or bye to l
 
 ## Roadmap
 
-- Debug logging of tool names, arguments and results
-- Response streaming
 - RAG: embeddings, chunking, ChromaDB vector store
 - Persistent chat memory
 - MCP integration
