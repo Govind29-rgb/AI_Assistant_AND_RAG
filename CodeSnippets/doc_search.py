@@ -26,6 +26,8 @@ client = OpenAI(
 
 EMBED_MODEL=os.getenv("EMBED_MODEL")
 KB_FOLDER=os.getenv("KB_FOLDER")
+#minimum score for a match. A starting value, not tuned: check the scores on your own questions
+MIN_SIMILARITY=float(os.getenv("MIN_SIMILARITY","0.3"))
 
 def get_embedding(text):
     response=client.embeddings.create(
@@ -48,10 +50,13 @@ def load_documents_from_folder(folder=KB_FOLDER):
         if filename.endswith(".txt"):  # Assuming text files
             #utf-8 encoding to convert char into bytes ,as computer can only understand bytes
             with open(os.path.join(folder, filename), 'r', encoding='utf-8') as file:
-                documents.append({
-                    "source":filename,
-                    "text":file.read()
-                })
+                #one chunk per section: sections are separated by a blank line
+                for section in file.read().split("\n\n"):
+                    if section.strip():
+                        documents.append({
+                            "source":filename,
+                            "text":section.strip()
+                        })
     return documents
 
 #add embedding to the document vector
@@ -65,7 +70,7 @@ def add_embedding_to_documents(documents):
 
 
 #search for top k documents from the document vector based on the query
-def search_top_k_documents(query, documents, k=3):
+def search_top_k_documents(query, documents, k=3, min_similarity=MIN_SIMILARITY):
     query_vector=get_embedding(query)
 
     results=[]
@@ -79,7 +84,8 @@ def search_top_k_documents(query, documents, k=3):
             
         })
         results.sort(key=lambda x: x["similarity"], reverse=True) 
-    return results[:k]
+    #drop weak matches, so an unrelated question can return nothing
+    return [r for r in results[:k] if r["similarity"]>=min_similarity]
 
 
 def test_search():
@@ -87,6 +93,8 @@ def test_search():
     add_embedding_to_documents(documents)
     query="What is the capital of France?"
     top_k_results=search_top_k_documents(query,documents,k=3)
+    if not top_k_results:
+        print("No relevant documents found.")
     for result in top_k_results:
         print(f"Source: {result['source']}, Similarity: {result['similarity']}, Size: {result['size']}")
         print(f"Text: {result['text']}")
