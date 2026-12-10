@@ -1,6 +1,8 @@
-# AI Assistant and RAG: LLM Tool-Calling Agent
+# LLM Tool-Calling Agent
 
 A multi-turn conversational AI agent in Python that decides when to call external tools (function calling), runs them, and uses the results to answer. It works with any OpenAI-compatible API, including local models through Ollama.
+
+The agent is simple_ai_assistant.py with its tools in tools.py. The RAG scripts in CodeSnippets are separate experiments and are not part of the agent yet.
 
 ## Features
 
