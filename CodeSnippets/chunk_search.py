@@ -6,7 +6,7 @@ from openai import OpenAI
 
 load_dotenv()
 
-VECTOR_STORE_FILE = os.getenv("VECTOR_STORE_FILE", "vector_store.json")
+VECTOR_STORE_FILE = os.getenv("VECTOR_STORE_FILE", os.path.join("CodeSnippets", "vector_store.json"))
 EMBED_MODEL = os.getenv("EMBED_MODEL")
 KB_FOLDER = os.getenv("KB_FOLDER")
 MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.3"))
