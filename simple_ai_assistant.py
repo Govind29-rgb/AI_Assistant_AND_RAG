@@ -9,6 +9,7 @@ from openai import OpenAI
 # local imports
 from tools import TOOLS, run_tool
 from utilities.utilities import log
+from memory import list_chats, load_chat, save_chat
 
 # Load environment variables from .env file
 load_dotenv()
@@ -19,8 +20,7 @@ client = OpenAI(
     api_key=os.getenv("API_KEY"),
 )
 
-# Initialize conversation history
-messages = [
+SYSTEM_MESSAGE = [
     {
         "role": "system",
         "content": (
@@ -40,7 +40,24 @@ messages = [
         ),
     }
 ]
+
+# Initialize conversation history
+messages = list(SYSTEM_MESSAGE)
 MAX_STEPS = 10  # Maximum number of steps to prevent infinite loops
+
+
+def strip_leading_system(history):
+    idx = 0
+    while idx < len(history) and history[idx].get("role") == "system":
+        idx += 1
+    return history[idx:]
+
+
+def save_current_chat(chat_file_path, messages):
+    body = strip_leading_system(messages)
+    if not body:
+        return chat_file_path
+    return save_chat(chat_file_path, body)
 
 
 def stream_chat(history):
@@ -48,41 +65,38 @@ def stream_chat(history):
     calls = {}
     label_printed = False
 
-    try:
-        stream = client.chat.completions.create(
-            model=os.getenv("MODEL"),
-            messages=history,
-            tools=TOOLS,
-            stream=True,
-        )
+    stream = client.chat.completions.create(
+        model=os.getenv("MODEL"),
+        messages=history,
+        tools=TOOLS,
+        stream=True,
+    )
 
-        for chunk in stream:
-            if not chunk.choices:
-                continue
-            delta = chunk.choices[0].delta
+    for chunk in stream:
+        if not chunk.choices:
+            continue
+        delta = chunk.choices[0].delta
 
-            # Streaming of messages
-            if delta.content:
-                if not label_printed:
-                    print("🤖 Assistant: ", end="", flush=True)
-                    label_printed = True
-                print(delta.content, end="", flush=True)
-                full_response += delta.content
+        # Streaming of messages
+        if delta.content:
+            if not label_printed:
+                print("🤖 Assistant: ", end="", flush=True)
+                label_printed = True
+            print(delta.content, end="", flush=True)
+            full_response += delta.content
 
-            # Streaming of tool calls
-            for tc in delta.tool_calls or []:
-                obj = calls.setdefault(
-                    tc.index,
-                    SimpleNamespace(id=None, function=SimpleNamespace(name="", arguments="")),
-                )
-                if tc.id:
-                    obj.id = tc.id
-                if tc.function and tc.function.name:
-                    obj.function.name += tc.function.name
-                if tc.function and tc.function.arguments:
-                    obj.function.arguments += tc.function.arguments
-    except KeyboardInterrupt:
-        print("\n👋 Exiting the chat...")
+        # Streaming of tool calls
+        for tc in delta.tool_calls or []:
+            obj = calls.setdefault(
+                tc.index,
+                SimpleNamespace(id=None, function=SimpleNamespace(name="", arguments="")),
+            )
+            if tc.id:
+                obj.id = tc.id
+            if tc.function and tc.function.name:
+                obj.function.name += tc.function.name
+            if tc.function and tc.function.arguments:
+                obj.function.arguments += tc.function.arguments
 
     print()
     calls_list = [calls[key] for key in sorted(calls.keys())]
@@ -104,46 +118,131 @@ def build_tool_calls_payload(tool_calls):
     ]
 
 
+def show_chats(chats):
+    for chat_number, chat in enumerate(chats, start=1):
+        print(
+            f"{chat_number}. {chat['title']} - {chat['count']} messages "
+            f"(last updated: {chat['updated']})"
+        )
+
+
+def load_into_messages(data):
+    return list(SYSTEM_MESSAGE) + strip_leading_system(data["messages"])
+
+
+# before starting the chat loop, give option to resume the old chat
+# we give messages array every time to the LLM, as they are stateless right
+# so we will just append the old chats to the array and send it to the LLM
+existing_chats = list_chats()
+chat_file_path = None
+
+if existing_chats:
+    last_chat = existing_chats[0]
+    answer = input(f"Continue your last chat \"{last_chat['title']}\"? (y/n): ").strip().lower()
+    if answer == "y":
+        data = load_chat(last_chat["path"])
+        if data is not None:
+            messages = load_into_messages(data)
+            chat_file_path = last_chat["path"]
+            print(f"Resumed {last_chat['title']} ({len(data['messages'])} messages)")
+
 while True:
     try:
         user_input = input("🧑 User: ")
     except (KeyboardInterrupt, EOFError):
+        chat_file_path = save_current_chat(chat_file_path, messages)
         print("\n👋 Exiting the chat...")
         break
 
-    if user_input.lower() in ["exit", "quit", "bye", "goodbye", "stop"]:
+    command = user_input.strip().lower()
+    if command in ["exit", "quit", "bye", "goodbye", "stop"]:
+        chat_file_path = save_current_chat(chat_file_path, messages)
         print("👋 Exiting the chat...")
         break
 
+    # user can also tell /new, /chats, /resume
+    # we have to just create an empty array and put system prompt to it
+    if command == "/new":
+        chat_file_path = save_current_chat(chat_file_path, messages)
+        messages = list(SYSTEM_MESSAGE)
+        chat_file_path = None
+        print("New chat started. The old chat is saved.")
+        continue
+
+    # goal is to list all the chats
+    if command == "/chats":
+        chats = list_chats()
+        if chats:
+            show_chats(chats)
+        else:
+            print("No saved chats available")
+        continue
+
+    # list the chats, and select the chat to be resumed
+    if command == "/resume":
+        chats = list_chats()
+        if not chats:
+            print("No chats to resume")
+            continue
+
+        show_chats(chats)
+        choice = input("Chat number to resume (press enter to cancel): ").strip()
+        if not choice:
+            continue
+
+        if not choice.isdigit() or not (1 <= int(choice) <= len(chats)):
+            print("Invalid choice")
+            continue
+
+        picked_chat = chats[int(choice) - 1]
+        data = load_chat(picked_chat["path"])
+        if data is None:
+            print("Chat could not be loaded")
+            continue
+
+        messages = load_into_messages(data)
+        chat_file_path = picked_chat["path"]
+        print(f"Resumed: {picked_chat['title']} ({len(data['messages'])} messages)")
+        continue
+
+    turn_start_len = len(messages)
     messages.append({"role": "user", "content": user_input})
 
-    for step in range(MAX_STEPS):
-        full_response, tool_calls = stream_chat(messages)
+    try:
+        for step in range(MAX_STEPS):
+            full_response, tool_calls = stream_chat(messages)
 
-        # If the model did NOT request any tool calls, we have our final answer
-        if not tool_calls:
-            messages.append({"role": "assistant", "content": full_response})
-            if not full_response:
-                print("🤖 Assistant: [Empty response]")
-            break
+            # If the model did NOT request any tool calls, we have our final answer
+            if not tool_calls:
+                messages.append({"role": "assistant", "content": full_response})
+                if not full_response:
+                    print("🤖 Assistant: [Empty response]")
+                break
 
-        log(f"⚙️ Step {step + 1}: Model requested tool calls: {[tc.function.name for tc in tool_calls]}")
+            log(f"⚙️ Step {step + 1}: Model requested tool calls: {[tc.function.name for tc in tool_calls]}")
 
-        # 1. Append the assistant message containing the tool calls to history
-        messages.append({
-            "role": "assistant",
-            "content": full_response or None,
-            "tool_calls": build_tool_calls_payload(tool_calls),
-        })
-
-        # 2. Execute each requested tool call and append the results
-        for tc in tool_calls:
-            result = run_tool(tc)
+            # 1. Append the assistant message containing the tool calls to history
             messages.append({
-                "role": "tool",
-                "tool_call_id": tc.id,
-                "content": str(result),
+                "role": "assistant",
+                "content": full_response or None,
+                "tool_calls": build_tool_calls_payload(tool_calls),
             })
-    else:
-        early_exit_msg = "⚠️ Early exit: Max steps reached without a final answer."
-        messages.append({"role": "assistant", "content": early_exit_msg})
+
+            # 2. Execute each requested tool call and append the results
+            for tc in tool_calls:
+                result = run_tool(tc)
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc.id,
+                    "content": str(result),
+                })
+        else:
+            early_exit_msg = "⚠️ Early exit: Max steps reached without a final answer."
+            print(f"🤖 Assistant: {early_exit_msg}")
+            messages.append({"role": "assistant", "content": early_exit_msg})
+    except KeyboardInterrupt:
+        print("\n⏹️ Interrupted. Discarding incomplete turn.")
+        del messages[turn_start_len:]
+        continue
+
+    chat_file_path = save_current_chat(chat_file_path, messages)
